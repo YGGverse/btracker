@@ -22,7 +22,7 @@ use rocket::{
     serde::Serialize,
     tokio::sync::RwLock,
 };
-use rocket_dyn_templates::{Template, context};
+use rocket_dyn_templates::{Template, Templating, context};
 use torrent::Torrent;
 
 #[get("/?<search>&<page>")]
@@ -354,7 +354,7 @@ fn rocket() -> _ {
         warn!("Canonical URL option is required for the RSS feed by the specification!") // @TODO
     }
     rocket::build()
-        .attach(Template::fairing())
+        .attach(Templating::new())
         .configure(rocket::Config {
             port: config.port,
             address: config.host,
