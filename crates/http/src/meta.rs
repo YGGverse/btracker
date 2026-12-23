@@ -1,4 +1,5 @@
 use rocket::serde::Serialize;
+use std::net::IpAddr;
 use url::Url;
 
 #[derive(Clone, Debug, Serialize)]
@@ -11,4 +12,5 @@ pub struct Meta {
     /// * use vector to keep the order from the arguments list
     pub trackers: Option<Vec<Url>>,
     pub version: String,
+    pub whitelist: Option<Vec<IpAddr>>,
 }

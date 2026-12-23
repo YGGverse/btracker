@@ -83,4 +83,8 @@ pub struct Config {
     /// Configure instance in the debug mode
     #[arg(long, default_value_t = false)]
     pub debug: bool,
+
+    /// Path to seeders whitelist (see `btracker-crawler` config)
+    #[arg(long)]
+    pub whitelist: Option<PathBuf>,
 }

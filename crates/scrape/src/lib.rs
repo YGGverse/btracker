@@ -129,6 +129,26 @@ impl Scrape {
             }
         })
     }
+
+    pub async fn http_full_scrape(&self) -> Result<btpeer::http::response::Scrape> {
+        Ok(match self {
+            Self::Http {
+                headers,
+                proxy,
+                timeout,
+                tracker,
+            } => {
+                btpeer::http::scrape(
+                    &btpeer::http::query::Scrape::new(tracker.as_str(), None)?,
+                    *timeout,
+                    headers,
+                    proxy.as_deref(),
+                )
+                .await?
+            }
+            Self::Udp { .. } => unreachable!("UDP does not support full scrape"),
+        })
+    }
 }
 
 pub struct Buffer(Vec<Scrape>);
@@ -167,5 +187,19 @@ impl Buffer {
         }
 
         Ok(total)
+    }
+
+    pub async fn http_full_scrape(&self) -> Result<Vec<btpeer::http::response::Scrape>> {
+        let mut results = Vec::new();
+
+        for this in self.0.iter() {
+            if matches!(this, Scrape::Http { .. }) {
+                results.push(this.http_full_scrape().await?);
+            } else {
+                unreachable!("UDP does not support full scrape")
+            }
+        }
+
+        Ok(results)
     }
 }

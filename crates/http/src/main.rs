@@ -7,7 +7,7 @@ mod info_hash;
 mod meta;
 mod torrent;
 
-use std::sync::Arc;
+use std::{net::IpAddr, str::FromStr, sync::Arc};
 
 use btracker_fs::public::{Order, Sort, Storage};
 use btracker_scrape::Buffer as Scrape;
@@ -312,7 +312,7 @@ async fn rss(
     scrape: &State<Scrape>,
     storage: &State<Storage>,
 ) -> Result<RawXml<String>, Status> {
-    let mut f = Feed::new(
+    let mut feed = Feed::new(
         &meta.title,
         meta.description.as_deref(),
         meta.canonical.clone(),
@@ -338,12 +338,51 @@ async fn rss(
         })?
         .list
     {
-        f.push(Torrent::from_public(&t.bytes, t.time).map_err(|e| {
+        feed.push(Torrent::from_public(&t.bytes, t.time).map_err(|e| {
             error!("Torrent parse error: `{e}`");
             Status::InternalServerError
         })?)
     }
-    Ok(RawXml(f.commit()))
+    Ok(RawXml(feed.commit()))
+}
+
+#[get("/pending")]
+async fn pending(
+    meta: &State<Meta>,
+    scrape: &State<Scrape>,
+    storage: &State<Storage>,
+) -> Result<RawXml<String>, Status> {
+    let whitelist = match &meta.whitelist {
+        Some(w) => w,
+        None => {
+            error!("The whitelist feature is disabled!");
+            return Err(Status::ServiceUnavailable);
+        }
+    };
+    let mut feed = Feed::new(
+        &meta.title,
+        meta.description.as_deref(),
+        meta.canonical.clone(),
+        1024, // @TODO
+    );
+    for scrape in scrape.http_full_scrape().await.map_err(|e| {
+        error!("FullScrape error: `{e}`");
+        Status::InternalServerError
+    })? {
+        for (btpeer::info_hash::InfoHash::V1(i), _) in scrape.stats {
+            // @TODO implement has_torrent api
+            if storage
+                .torrent(librqbit_core::hash_id::Id::from_bytes(&i).map_err(|e| {
+                    error!("Unexpected info-hash value: `{e}`");
+                    Status::InternalServerError
+                })?)
+                .is_none()
+            {
+                todo!()
+            }
+        }
+    }
+    Ok(RawXml(feed.commit()))
 }
 
 #[launch]
@@ -381,10 +420,17 @@ fn rocket() -> _ {
             format_time: config.format_time,
             title: config.title,
             trackers: config.tracker,
+            whitelist: config.whitelist.map(|w| {
+                std::fs::read_to_string(w)
+                    .unwrap()
+                    .lines()
+                    .map(|ip| IpAddr::from_str(ip.trim()).unwrap())
+                    .collect()
+            }),
             version: env!("CARGO_PKG_VERSION").into(),
         })
         .mount("/", rocket::fs::FileServer::from(config.public))
-        .mount("/", routes![index, rss, info, torrent_file])
+        .mount("/", routes![index, pending, rss, info, torrent_file])
 }
 
 const S: &str = " • ";
