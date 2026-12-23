@@ -60,7 +60,9 @@ async fn main() -> Result<()> {
     .unwrap();
 
     let whitelist: Option<Vec<IpAddr>> = config.whitelist.map(|w| {
-        // @TODO: drop warn or panic when using I2P feature!
+        if config.tracker.announce_i2p.is_some() {
+            todo!("The whitelist feature does not apply to the I2P network!")
+        }
         info!("connecting whitelist `{}`...", w.to_string_lossy());
         std::fs::read_to_string(w)
             .unwrap()
