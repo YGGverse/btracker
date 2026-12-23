@@ -20,7 +20,9 @@ use opt::Opt;
 use regex::Regex;
 use std::{
     collections::{HashMap, HashSet},
+    net::IpAddr,
     num::NonZero,
+    str::FromStr,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
@@ -56,6 +58,16 @@ async fn main() -> Result<()> {
         config.preload.max_filesize,
     )
     .unwrap();
+
+    let whitelist: Option<Vec<IpAddr>> = config.whitelist.map(|w| {
+        // @TODO: drop warn or panic when using I2P feature!
+        info!("connecting whitelist `{}`...", w.to_string_lossy());
+        std::fs::read_to_string(w)
+            .unwrap()
+            .lines()
+            .map(|ip| IpAddr::from_str(ip.trim()).unwrap())
+            .collect()
+    });
 
     // init info-hash sources
     let mut scrape = Vec::with_capacity(config.tracker.scrape.len());
@@ -253,7 +265,14 @@ async fn main() -> Result<()> {
             debug!("resolve {h}...");
 
             // discover unique peers first
-            let initial_peers = match tracker.peers(&i).await {
+            let initial_peers = match tracker.peers(&i).await.map(|mut peers| {
+                if let Some(ref w) = whitelist {
+                    debug!("tracker peers: {}", peers.len());
+                    peers.retain(|peer| w.contains(&peer.ip()));
+                    debug!("whitelisted peers: {}", peers.len())
+                }
+                peers
+            }) {
                 Ok(mut peers) => {
                     if let Some(ref p) = config.initial_peers {
                         debug!("forcefully extend with {} peers ({p:?})", p.len());

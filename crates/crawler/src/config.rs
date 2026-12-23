@@ -5,7 +5,7 @@ mod tracker;
 use preload::Preload;
 use serde::Deserialize;
 use serde_inline_default::serde_inline_default;
-use std::net::SocketAddr;
+use std::{net::SocketAddr, path::PathBuf};
 use timeout::Timeout;
 use tracker::Tracker;
 use url::Url;
@@ -48,4 +48,7 @@ pub struct Config {
 
     #[serde(default)]
     pub timeout: Timeout,
+
+    /// One IP per line (non I2P)
+    pub whitelist: Option<PathBuf>,
 }
