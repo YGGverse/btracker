@@ -536,7 +536,7 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "btpeer",
- "btracker-fs 0.5.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "btracker-fs",
  "chrono",
  "clap",
  "cyphernet",
@@ -557,19 +557,7 @@ dependencies = [
 
 [[package]]
 name = "btracker-fs"
-version = "0.5.2"
-dependencies = [
- "chrono",
- "librqbit-core",
- "log",
- "regex",
-]
-
-[[package]]
-name = "btracker-fs"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12cf573d44cd923ad7ff355ecaa61978a642f3a2207077bc3b8337ba676bc108"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "librqbit-core",
@@ -582,7 +570,7 @@ name = "btracker-gemini"
 version = "0.3.1"
 dependencies = [
  "anyhow",
- "btracker-fs 0.5.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "btracker-fs",
  "btracker-scrape 0.3.0",
  "chrono",
  "clap",
@@ -605,7 +593,7 @@ name = "btracker-http"
 version = "0.2.2"
 dependencies = [
  "btpeer",
- "btracker-fs 0.5.2 (registry+https://github.com/rust-lang/crates.io-index)",
+ "btracker-fs",
  "btracker-scrape 0.4.0",
  "chrono",
  "clap",

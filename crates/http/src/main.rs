@@ -338,7 +338,7 @@ async fn rss(
         })?
         .list
     {
-        feed.push(Torrent::from_public(&t.bytes, t.time).map_err(|e| {
+        feed.push_torrent(Torrent::from_public(&t.bytes, t.time).map_err(|e| {
             error!("Torrent parse error: `{e}`");
             Status::InternalServerError
         })?)
@@ -369,16 +369,16 @@ async fn pending(
         error!("FullScrape error: `{e}`");
         Status::InternalServerError
     })? {
-        for (btpeer::info_hash::InfoHash::V1(i), _) in scrape.stats {
-            // @TODO implement has_torrent api
-            if storage
-                .torrent(librqbit_core::hash_id::Id::from_bytes(&i).map_err(|e| {
-                    error!("Unexpected info-hash value: `{e}`");
-                    Status::InternalServerError
-                })?)
-                .is_none()
-            {
-                todo!()
+        for (btpeer::info_hash::InfoHash::V1(i), s) in scrape.stats {
+            if s.incomplete == 0 || s.downloaded == 0 || s.complete == 0 {
+                continue;
+            }
+            let id = librqbit_core::hash_id::Id::from_bytes(&i).map_err(|e| {
+                error!("Unexpected info-hash value: `{e}`");
+                Status::InternalServerError
+            })?;
+            if !storage.contains_torrent(id) {
+                feed.push_pending(id);
             }
         }
     }

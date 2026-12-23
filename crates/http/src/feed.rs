@@ -53,8 +53,8 @@ impl Feed {
         }
     }
 
-    /// Append `item` to the feed `channel`
-    pub fn push(&mut self, torrent: Torrent) {
+    /// Append torrent item to the feed `channel`
+    pub fn push_torrent(&mut self, torrent: Torrent) {
         self.buffer.push_str(&format!(
             "<item><guid>{}</guid><title>{}</title><link>{}</link>",
             torrent.info_hash,
@@ -80,6 +80,15 @@ impl Feed {
         self.buffer.push_str("</pubDate>");
 
         self.buffer.push_str("</item>")
+    }
+
+    /// Append pending hash to the feed `channel`
+    pub fn push_pending(&mut self, id: librqbit_core::hash_id::Id<20>) {
+        let info_hash = id.as_string();
+        self.buffer.push_str(&format!(
+            "<item><guid>{info_hash}</guid><title>{info_hash}</title><link>{}</link></item>",
+            self.canonical.link(&info_hash)
+        ))
     }
 
     /// Write final bytes

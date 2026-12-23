@@ -58,6 +58,16 @@ impl Storage {
 
     // Getters
 
+    pub fn contains_torrent(&self, info_hash: Id20) -> bool {
+        fs::exists({
+            let mut p = PathBuf::from(&self.root);
+            p.push(format!("{}.torrent", info_hash.as_string()));
+            assert!(!p.is_dir());
+            p
+        })
+        .is_ok_and(|is_exist| is_exist)
+    }
+
     pub fn torrent(&self, info_hash: Id20) -> Option<Torrent> {
         let mut p = PathBuf::from(&self.root);
         p.push(format!("{}.{E}", info_hash.as_string()));
