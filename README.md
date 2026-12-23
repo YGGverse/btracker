@@ -1,6 +1,7 @@
 # btracker
 
 ![Linux](https://github.com/yggverse/btracker/actions/workflows/linux.yml/badge.svg)
+[![Dependencies](https://deps.rs/repo/github/YGGverse/btracker/status.svg)](https://deps.rs/repo/github/YGGverse/btracker)
 
 βtracker is an ecosystem to deploy BitTorrent open tracker with DHT search engine.
 
