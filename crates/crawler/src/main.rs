@@ -494,7 +494,7 @@ async fn api_pending(
             .await
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
             .into_iter()
-            .filter(|p: &SocketAddr| {
+            .filter(|p| {
                 whitelist_data
                     .as_ref()
                     .is_none_or(|data| whitelist::contains(data, p))
