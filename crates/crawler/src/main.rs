@@ -315,7 +315,7 @@ async fn main() -> Result<()> {
                     if let Some(ref w) = *whitelist {
                         debug!("peers count on trackers: {}", peers.len());
                         let data = w.data().await.unwrap();
-                        peers.retain(|peer| whitelist::contains(&data, peer));
+                        peers.retain(|peer| whitelist::matches(&data, peer));
                         debug!("whitelisted peers count: {}", peers.len());
                     }
                     if let Some(ref p) = config.initial_peers {
@@ -497,7 +497,7 @@ async fn api_pending(
             .filter(|p| {
                 whitelist_data
                     .as_ref()
-                    .is_none_or(|data| whitelist::contains(data, p))
+                    .is_none_or(|data| whitelist::matches(data, p))
             })
         {
             result.entry(peer).or_default().replace(id20);
