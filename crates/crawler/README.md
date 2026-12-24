@@ -13,6 +13,6 @@ SSD-friendly FS crawler of BEP 48 / Full Scrape, based on [librqbit](https://git
 ## API
 
 * `/` - landing page
-* `/api/allow/{TARGET}` - allow a specified IP host or `*wildcard` to be indexed
-* `/api/disallow/{TARGET}` - disallow a specified IP host or `*wildcard` from being indexed
+* `/api/allow?host={T}` - allow a specified IP host or `*wildcard` to be indexed
+* `/api/disallow?host={T}` - disallow a specified IP host or `*wildcard` from being indexed
 * `/api/review` - review pending (non-allowlisted) seeders when the `allowlist` config option is enabled
