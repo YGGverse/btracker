@@ -17,8 +17,9 @@ pub struct Config {
     pub preload: Preload,
 
     /// Web API
+    /// * important: protecto with firewall on bind to public address!
     #[serde_inline_default("127.0.0.1:6960".parse().unwrap())]
-    pub web_api: SocketAddr,
+    pub webadmin_api: SocketAddr,
 
     /// Estimated info-hash index capacity
     ///
@@ -54,6 +55,6 @@ pub struct Config {
     pub timeout: Timeout,
 
     /// One IP per line (non I2P)
-    /// * use Web API to edit this file (see `web_api` config option)
+    /// * use Web API to edit this file (see `webadmin_api` config option)
     pub whitelist: Option<PathBuf>,
 }

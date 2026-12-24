@@ -194,7 +194,7 @@ async fn main() -> Result<()> {
         let trackers_buf = trackers_buf.clone();
         let whitelist = whitelist.clone();
         async move {
-            let listener = TcpListener::bind(config.web_api).await.unwrap();
+            let listener = TcpListener::bind(config.webadmin_api).await.unwrap();
             info!(
                 "listen web-api on http://{}",
                 listener.local_addr().unwrap()
