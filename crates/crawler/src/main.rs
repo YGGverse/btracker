@@ -3,6 +3,7 @@ mod opt;
 mod scraper;
 mod tracker;
 mod udp;
+mod whitelist;
 
 use anyhow::Result;
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
@@ -21,22 +22,15 @@ use regex::Regex;
 use scraper::Scraper;
 use std::{
     collections::{HashMap, HashSet},
-    io::SeekFrom,
     net::SocketAddr,
     num::NonZero,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
-use tokio::{
-    fs::{File, OpenOptions},
-    io::{AsyncReadExt, AsyncSeekExt},
-    net::TcpListener,
-    sync::RwLock,
-    time,
-};
+use tokio::{net::TcpListener, sync::RwLock, time};
 use tracker::Tracker;
 
-type Whitelist = Arc<Option<RwLock<File>>>;
+type Whitelist = Arc<Option<whitelist::Buffer>>;
 type Trackers = Arc<tracker::Buffer>;
 type Scrapers = Arc<scraper::Buffer>;
 
@@ -84,20 +78,9 @@ async fn main() -> Result<()> {
             if config.tracker.announce_i2p.is_some() {
                 todo!("The whitelist feature does not apply to the I2P network!")
             }
-            let file = OpenOptions::new()
-                .read(true)
-                .append(true)
-                .open(&w)
-                .await
-                .unwrap_or_else(|e| {
-                    panic!(
-                        "Whitelist file `{}` does not exist or is not writable: {e}",
-                        w.display()
-                    )
-                });
-
+            let buffer = whitelist::Buffer::init(&w).await.unwrap();
             info!("connected whitelist `{}`", w.display());
-            Some(RwLock::new(file))
+            Some(buffer)
         }
         None => None,
     });
@@ -330,13 +313,9 @@ async fn main() -> Result<()> {
             let initial_peers = match trackers_buf.peers(i).await {
                 Ok(mut peers) => {
                     if let Some(ref w) = *whitelist {
-                        let mut f = w.write().await;
-                        f.seek(SeekFrom::Start(0)).await.unwrap();
-                        let mut content = String::new();
-                        f.read_to_string(&mut content).await.unwrap();
-                        let lines: Vec<&str> = content.lines().collect();
                         debug!("peers count on trackers: {}", peers.len());
-                        peers.retain(|peer| lines.contains(&peer.ip().to_string().as_str()));
+                        let data = w.data().await.unwrap();
+                        peers.retain(|peer| whitelist::contains(&data, peer));
                         debug!("whitelisted peers count: {}", peers.len());
                     }
                     if let Some(ref p) = config.initial_peers {
@@ -492,32 +471,13 @@ async fn main() -> Result<()> {
 async fn api_pending(
     state: State<AppState>,
 ) -> Result<Json<HashMap<SocketAddr, HashSet<Id20>>>, (StatusCode, String)> {
-    let whitelist = if let Some(ref w) = *state.whitelist {
-        let mut f = w.write().await;
-        f.seek(SeekFrom::Start(0))
-            .await
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-        let mut b = String::new();
-        f.read_to_string(&mut b)
-            .await
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-        Some(
-            b.lines()
-                .filter(|l| !l.is_empty())
-                .map(|l| {
-                    l.parse::<SocketAddr>().map_err(|e| {
-                        (
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            format!("Invalid address '{l}': {e}"),
-                        )
-                    })
-                })
-                .collect::<Result<HashSet<SocketAddr>, _>>()?,
-        )
-    } else {
-        None
+    let whitelist_data = match state.whitelist.as_ref() {
+        Some(w) => Some(
+            w.data()
+                .await
+                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?,
+        ),
+        None => None,
     };
 
     let mut result: HashMap<SocketAddr, HashSet<Id20>> = HashMap::new();
@@ -534,7 +494,11 @@ async fn api_pending(
             .await
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
             .into_iter()
-            .filter(|p| whitelist.as_ref().is_none_or(|w| !w.contains(p)))
+            .filter(|p: &SocketAddr| {
+                whitelist_data
+                    .as_ref()
+                    .is_none_or(|data| whitelist::contains(data, p))
+            })
         {
             result.entry(peer).or_default().replace(id20);
         }
