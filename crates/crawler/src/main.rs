@@ -1,33 +1,51 @@
 mod config;
-mod full_scrape;
 mod opt;
+mod scraper;
 mod tracker;
 mod udp;
 
 use anyhow::Result;
+use axum::{Json, Router, extract::State, routing::get};
 use btpeer::http::query::Scrape;
 use btracker_fs::crawler::Storage;
 use chrono::{Local, Utc};
 use clap::Parser;
 use config::Config;
-use full_scrape::FullScrape;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, Session, SessionOptions,
-    limits::LimitsConfig,
+    dht::Id20, limits::LimitsConfig,
 };
 use log::*;
 use opt::Opt;
 use regex::Regex;
+use scraper::Scraper;
 use std::{
     collections::{HashMap, HashSet},
-    net::IpAddr,
+    io::SeekFrom,
+    net::SocketAddr,
     num::NonZero,
-    str::FromStr,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
-use tokio::{sync::RwLock, time};
+use tokio::{
+    fs::{File, OpenOptions},
+    io::{AsyncReadExt, AsyncSeekExt},
+    net::TcpListener,
+    sync::RwLock,
+    time,
+};
 use tracker::Tracker;
+
+pub type Whitelist = Arc<Option<RwLock<File>>>;
+pub type Trackers = Arc<tracker::Buffer>;
+pub type Scrapers = Arc<scraper::Buffer>;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub scrapers: Scrapers,
+    pub trackers: Trackers,
+    pub whitelist: Whitelist,
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -45,7 +63,8 @@ async fn main() -> Result<()> {
             .with_timer(T)
             .init()
     }
-    // init components
+
+    // init daemon components
     let time_init = Local::now();
 
     let opt = Opt::parse();
@@ -59,16 +78,27 @@ async fn main() -> Result<()> {
     )
     .unwrap();
 
-    let whitelist: Option<Vec<IpAddr>> = config.whitelist.map(|w| {
-        if config.tracker.announce_i2p.is_some() {
-            todo!("The whitelist feature does not apply to the I2P network!")
+    let whitelist = Arc::new(match config.whitelist {
+        Some(w) => {
+            if config.tracker.announce_i2p.is_some() {
+                todo!("The whitelist feature does not apply to the I2P network!")
+            }
+            let file = OpenOptions::new()
+                .read(true)
+                .append(true)
+                .open(&w)
+                .await
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "Whitelist file `{}` does not exist or is not writable: {e}",
+                        w.display()
+                    )
+                });
+
+            info!("connected whitelist `{}`", w.display());
+            Some(RwLock::new(file))
         }
-        info!("connecting whitelist `{}`...", w.to_string_lossy());
-        std::fs::read_to_string(w)
-            .unwrap()
-            .lines()
-            .map(|ip| IpAddr::from_str(ip.trim()).unwrap())
-            .collect()
+        None => None,
     });
 
     // init info-hash sources
@@ -84,7 +114,7 @@ async fn main() -> Result<()> {
             "init full-scrape HTTP source {}, proxy: {:?}",
             i.url, i.proxy_url
         );
-        scrape.push(FullScrape {
+        scrape.push(Scraper {
             proxy: i.proxy_url,
             query: Scrape::new(i.url.as_str(), None)?,
             timeout: Duration::from_secs(i.timeout),
@@ -92,7 +122,7 @@ async fn main() -> Result<()> {
         })
     }
 
-    let full_scrape = full_scrape::Buffer(scrape);
+    let scrapers_buf = Arc::new(scraper::Buffer(scrape));
 
     // init announce trackers (resolves librqbit peers with custom logic)
     let mut trackers = Vec::with_capacity(
@@ -172,7 +202,35 @@ async fn main() -> Result<()> {
         }
     }
 
-    let tracker = tracker::Buffer(trackers);
+    let trackers_buf = Arc::new(tracker::Buffer(trackers));
+
+    // init web-api
+    tokio::spawn({
+        let scrapers_buf = scrapers_buf.clone();
+        let trackers_buf = trackers_buf.clone();
+        let whitelist = whitelist.clone();
+        async move {
+            let listener = TcpListener::bind(config.web_api).await.unwrap();
+            info!(
+                "listen web-api on http://{}",
+                listener.local_addr().unwrap()
+            );
+            axum::serve(
+                listener,
+                Router::new()
+                    .route("/", get(|| async { "Welcome to btracker-crawler API!" })) // @TODO
+                    .route("/api/pending", get(api_pending))
+                    .with_state(AppState {
+                        scrapers: scrapers_buf,
+                        trackers: trackers_buf,
+                        whitelist,
+                    })
+                    .into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        }
+    });
 
     // init ban list to skip unresolvable info-hashes between the queue iterations
     let mut ban = HashSet::with_capacity(config.info_hash_capacity);
@@ -230,7 +288,7 @@ async fn main() -> Result<()> {
         .await?;
 
         // build unique ID index from the multiple info-hash sources
-        let queue = full_scrape.get(config.info_hash_capacity).await?;
+        let queue = scrapers_buf.get(config.info_hash_capacity).await?;
         // clean up nonexistent ban entries from the memory pool
         ban.retain(|i| {
             let is_retain = queue.contains(i);
@@ -267,15 +325,18 @@ async fn main() -> Result<()> {
             debug!("resolve {h}...");
 
             // discover unique peers first
-            let initial_peers = match tracker.peers(&i).await.map(|mut peers| {
-                if let Some(ref w) = whitelist {
-                    debug!("tracker peers: {}", peers.len());
-                    peers.retain(|peer| w.contains(&peer.ip()));
-                    debug!("whitelisted peers: {}", peers.len())
-                }
-                peers
-            }) {
+            let initial_peers = match trackers_buf.peers(&i).await {
                 Ok(mut peers) => {
+                    if let Some(ref w) = *whitelist {
+                        let mut f = w.write().await;
+                        f.seek(SeekFrom::Start(0)).await.unwrap();
+                        let mut content = String::new();
+                        f.read_to_string(&mut content).await.unwrap();
+                        let lines: Vec<&str> = content.lines().collect();
+                        debug!("peers count on trackers: {}", peers.len());
+                        peers.retain(|peer| lines.contains(&peer.ip().to_string().as_str()));
+                        debug!("whitelisted peers count: {}", peers.len());
+                    }
                     if let Some(ref p) = config.initial_peers {
                         debug!("forcefully extend with {} peers ({p:?})", p.len());
                         peers.extend(p);
@@ -303,7 +364,7 @@ async fn main() -> Result<()> {
             match time::timeout(
                 Duration::from_secs(config.timeout.add_torrent_seconds),
                 session.add_torrent(
-                    AddTorrent::from_url(tracker.magnet(&h)),
+                    AddTorrent::from_url(trackers_buf.magnet(&h)),
                     Some(AddTorrentOptions {
                         paused: true, // continue after `only_files` update
                         overwrite: true,
@@ -424,4 +485,9 @@ async fn main() -> Result<()> {
         );
         std::thread::sleep(Duration::from_secs(config.sleep_seconds))
     }
+}
+
+async fn api_pending(state: State<AppState>) -> Json<HashMap<String, HashSet<Id20>>> {
+    let response = HashMap::new(); // @TODO
+    Json(response)
 }

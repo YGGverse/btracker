@@ -16,6 +16,10 @@ pub struct Config {
     /// Preload data config
     pub preload: Preload,
 
+    /// Web API
+    #[serde_inline_default("127.0.0.1:6968".parse().unwrap())]
+    pub web_api: SocketAddr,
+
     /// Estimated info-hash index capacity
     ///
     /// * use for memory optimization, depending on tracker volumes
