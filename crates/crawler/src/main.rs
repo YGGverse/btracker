@@ -203,7 +203,7 @@ async fn main() -> Result<()> {
                 listener,
                 Router::new()
                     .route("/", get(|| async { "Welcome to btracker-crawler API!" })) // @TODO
-                    .route("/api/pending", get(api_pending))
+                    .route("/api/review", get(api_review))
                     .with_state(AppState {
                         info_hash_capacity: config.info_hash_capacity,
                         scrapers: scrapers_buf,
@@ -468,7 +468,7 @@ async fn main() -> Result<()> {
     }
 }
 
-async fn api_pending(
+async fn api_review(
     state: State<AppState>,
 ) -> Result<Json<HashMap<SocketAddr, HashSet<Id20>>>, (StatusCode, String)> {
     let whitelist_data = match state.whitelist.as_ref() {
@@ -499,7 +499,7 @@ async fn api_pending(
         .filter(|p| {
             whitelist_data
                 .as_ref()
-                .is_none_or(|data| whitelist::matches(data, p))
+                .is_none_or(|data| !whitelist::matches(data, p))
         }) {
             result.entry(peer).or_default().replace(id20);
         }
