@@ -11,8 +11,9 @@ pub struct Buffer(Mutex<File>);
 impl Buffer {
     pub async fn init(path: &PathBuf) -> Result<Self> {
         let file = OpenOptions::new()
-            .read(true)
             .append(true)
+            .create(true)
+            .read(true)
             .open(path)
             .await
             .with_context(|| {
