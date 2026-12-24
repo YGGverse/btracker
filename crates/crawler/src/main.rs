@@ -14,7 +14,7 @@ use clap::Parser;
 use config::Config;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, Session, SessionOptions,
-    dht::Id20, limits::LimitsConfig,
+    limits::LimitsConfig,
 };
 use log::*;
 use opt::Opt;
@@ -470,7 +470,7 @@ async fn main() -> Result<()> {
 
 async fn api_review(
     state: State<AppState>,
-) -> Result<Json<HashMap<SocketAddr, HashSet<Id20>>>, (StatusCode, String)> {
+) -> Result<Json<HashMap<SocketAddr, HashSet<String>>>, (StatusCode, String)> {
     let whitelist_data = match state.whitelist.as_ref() {
         Some(w) => Some(
             w.data()
@@ -480,7 +480,7 @@ async fn api_review(
         None => None,
     };
 
-    let mut result: HashMap<SocketAddr, HashSet<Id20>> = HashMap::new();
+    let mut result: HashMap<SocketAddr, HashSet<String>> = HashMap::new();
 
     for id20 in state
         .scrapers
@@ -501,7 +501,7 @@ async fn api_review(
                 .as_ref()
                 .is_none_or(|data| !whitelist::matches(data, p))
         }) {
-            result.entry(peer).or_default().replace(id20);
+            result.entry(peer).or_default().replace(id20.as_string());
         }
     }
 
