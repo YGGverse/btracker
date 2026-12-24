@@ -215,6 +215,7 @@ async fn main() -> Result<()> {
                 Router::new()
                     .route("/", get(|| async { "Welcome to btracker-crawler API!" })) // @TODO
                     .route("/api/allow", get(api_allow))
+                    .route("/api/allowlist", get(api_allowlist))
                     .route("/api/disallow", get(api_disallow))
                     .route("/api/review", get(api_review))
                     .with_state(AppState {
@@ -521,6 +522,26 @@ async fn api_review(
     }
 
     Ok(Json(result))
+}
+
+async fn api_allowlist(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<String>>, (StatusCode, String)> {
+    let Some(allowlist) = (*state.allowlist).as_ref() else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Allowlist is not configured".to_string(),
+        ));
+    };
+    Ok(Json(
+        allowlist
+            .data()
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+            .lines()
+            .map(ToOwned::to_owned)
+            .collect(),
+    ))
 }
 
 async fn api_allow(
