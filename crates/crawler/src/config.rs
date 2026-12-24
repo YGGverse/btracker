@@ -17,7 +17,7 @@ pub struct Config {
     pub preload: Preload,
 
     /// Web API
-    #[serde_inline_default("127.0.0.1:6968".parse().unwrap())]
+    #[serde_inline_default("127.0.0.1:6960".parse().unwrap())]
     pub web_api: SocketAddr,
 
     /// Estimated info-hash index capacity
@@ -54,5 +54,6 @@ pub struct Config {
     pub timeout: Timeout,
 
     /// One IP per line (non I2P)
+    /// * use Web API to edit this file (see `web_api` config option)
     pub whitelist: Option<PathBuf>,
 }
