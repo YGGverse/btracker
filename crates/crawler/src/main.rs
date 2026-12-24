@@ -488,18 +488,19 @@ async fn api_pending(
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
     {
-        for peer in state
-            .trackers
-            .peers(id20)
-            .await
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-            .into_iter()
-            .filter(|p| {
-                whitelist_data
-                    .as_ref()
-                    .is_none_or(|data| whitelist::matches(data, p))
-            })
-        {
+        for peer in match state.trackers.peers(id20).await {
+            Ok(peers) => peers,
+            Err(e) => {
+                debug!("Failed to get peers for `{}`: {e}", id20.as_string());
+                continue;
+            }
+        }
+        .into_iter()
+        .filter(|p| {
+            whitelist_data
+                .as_ref()
+                .is_none_or(|data| whitelist::matches(data, p))
+        }) {
             result.entry(peer).or_default().replace(id20);
         }
     }
