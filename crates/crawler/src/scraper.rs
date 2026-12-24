@@ -5,14 +5,14 @@ use log::*;
 use std::{collections::HashSet, time::Duration};
 use url::Url;
 
-pub struct FullScrape {
+pub struct Scraper {
     pub headers: Vec<String>,
     pub proxy: Option<Url>,
     pub query: Scrape,
     pub timeout: Duration,
 }
 
-pub struct Buffer(pub Vec<FullScrape>);
+pub struct Buffer(pub Vec<Scraper>);
 
 impl Buffer {
     pub async fn get(&self, expected_capacity: usize) -> Result<HashSet<Id20>> {

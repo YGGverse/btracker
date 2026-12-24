@@ -46,7 +46,7 @@ pub enum Tracker {
 }
 
 impl Tracker {
-    async fn peers(&self, info_hash: &Id20) -> Result<HashSet<SocketAddr>> {
+    async fn peers(&self, info_hash: Id20) -> Result<HashSet<SocketAddr>> {
         Ok(match self {
             Self::Http {
                 announce_port,
@@ -301,7 +301,7 @@ pub struct Buffer(pub Vec<Tracker>);
 
 impl Buffer {
     /// Return peers from trackers
-    pub async fn peers(&self, info_hash: &Id20) -> Result<HashSet<SocketAddr>> {
+    pub async fn peers(&self, info_hash: Id20) -> Result<HashSet<SocketAddr>> {
         let mut peers = HashSet::new(); // unique peers buffer collected from all trackers
 
         for tracker in self.0.iter() {
