@@ -5,7 +5,7 @@ mod tracker;
 mod udp;
 
 use anyhow::Result;
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use btpeer::http::query::Scrape;
 use btracker_fs::crawler::Storage;
 use chrono::{Local, Utc};
@@ -36,15 +36,16 @@ use tokio::{
 };
 use tracker::Tracker;
 
-pub type Whitelist = Arc<Option<RwLock<File>>>;
-pub type Trackers = Arc<tracker::Buffer>;
-pub type Scrapers = Arc<scraper::Buffer>;
+type Whitelist = Arc<Option<RwLock<File>>>;
+type Trackers = Arc<tracker::Buffer>;
+type Scrapers = Arc<scraper::Buffer>;
 
 #[derive(Clone)]
-pub struct AppState {
-    pub scrapers: Scrapers,
-    pub trackers: Trackers,
-    pub whitelist: Whitelist,
+struct AppState {
+    scrapers: Scrapers,
+    trackers: Trackers,
+    whitelist: Whitelist,
+    info_hash_capacity: usize,
 }
 
 #[tokio::main]
@@ -221,6 +222,7 @@ async fn main() -> Result<()> {
                     .route("/", get(|| async { "Welcome to btracker-crawler API!" })) // @TODO
                     .route("/api/pending", get(api_pending))
                     .with_state(AppState {
+                        info_hash_capacity: config.info_hash_capacity,
                         scrapers: scrapers_buf,
                         trackers: trackers_buf,
                         whitelist,
@@ -325,7 +327,7 @@ async fn main() -> Result<()> {
             debug!("resolve {h}...");
 
             // discover unique peers first
-            let initial_peers = match trackers_buf.peers(&i).await {
+            let initial_peers = match trackers_buf.peers(i).await {
                 Ok(mut peers) => {
                     if let Some(ref w) = *whitelist {
                         let mut f = w.write().await;
@@ -487,7 +489,56 @@ async fn main() -> Result<()> {
     }
 }
 
-async fn api_pending(state: State<AppState>) -> Json<HashMap<String, HashSet<Id20>>> {
-    let response = HashMap::new(); // @TODO
-    Json(response)
+async fn api_pending(
+    state: State<AppState>,
+) -> Result<Json<HashMap<SocketAddr, HashSet<Id20>>>, (StatusCode, String)> {
+    let whitelist = if let Some(ref w) = *state.whitelist {
+        let mut f = w.write().await;
+        f.seek(SeekFrom::Start(0))
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+        let mut b = String::new();
+        f.read_to_string(&mut b)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+        Some(
+            b.lines()
+                .filter(|l| !l.is_empty())
+                .map(|l| {
+                    l.parse::<SocketAddr>().map_err(|e| {
+                        (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            format!("Invalid address '{l}': {e}"),
+                        )
+                    })
+                })
+                .collect::<Result<HashSet<SocketAddr>, _>>()?,
+        )
+    } else {
+        None
+    };
+
+    let mut result: HashMap<SocketAddr, HashSet<Id20>> = HashMap::new();
+
+    for id20 in state
+        .scrapers
+        .get(state.info_hash_capacity)
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    {
+        for peer in state
+            .trackers
+            .peers(id20)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+            .into_iter()
+            .filter(|p| whitelist.as_ref().is_none_or(|w| !w.contains(p)))
+        {
+            result.entry(peer).or_default().replace(id20);
+        }
+    }
+
+    Ok(Json(result))
 }
