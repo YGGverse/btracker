@@ -56,5 +56,5 @@ pub struct Config {
 
     /// One IP per line (non I2P)
     /// * use Web API to edit this file (see `webadmin_api` config option)
-    pub whitelist: Option<PathBuf>,
+    pub allowlist: Option<PathBuf>,
 }

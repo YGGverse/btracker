@@ -1,12 +1,17 @@
+mod allowlist;
 mod config;
 mod opt;
 mod scraper;
 mod tracker;
 mod udp;
-mod whitelist;
 
 use anyhow::Result;
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    http::StatusCode,
+    routing::get,
+};
 use btpeer::http::query::Scrape;
 use btracker_fs::crawler::Storage;
 use chrono::{Local, Utc};
@@ -20,6 +25,7 @@ use log::*;
 use opt::Opt;
 use regex::Regex;
 use scraper::Scraper;
+use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
@@ -30,16 +36,21 @@ use std::{
 use tokio::{net::TcpListener, sync::RwLock, time};
 use tracker::Tracker;
 
-type Whitelist = Arc<Option<whitelist::Buffer>>;
+type Allowlist = Arc<Option<allowlist::Buffer>>;
 type Trackers = Arc<tracker::Buffer>;
 type Scrapers = Arc<scraper::Buffer>;
 
 #[derive(Clone)]
 struct AppState {
+    allowlist: Allowlist,
     scrapers: Scrapers,
     trackers: Trackers,
-    whitelist: Whitelist,
     info_hash_capacity: usize,
+}
+
+#[derive(Deserialize)]
+struct HostQuery {
+    host: String,
 }
 
 #[tokio::main]
@@ -73,13 +84,13 @@ async fn main() -> Result<()> {
     )
     .unwrap();
 
-    let whitelist = Arc::new(match config.whitelist {
-        Some(w) => {
+    let allowlist = Arc::new(match config.allowlist {
+        Some(a) => {
             if config.tracker.announce_i2p.is_some() {
-                todo!("The whitelist feature does not apply to the I2P network!")
+                todo!("The allowlist feature does not apply to the I2P network!")
             }
-            let buffer = whitelist::Buffer::init(&w).await.unwrap();
-            info!("connected whitelist `{}`", w.display());
+            let buffer = allowlist::Buffer::init(&a).await.unwrap();
+            info!("connected allowlist `{}`", a.display());
             Some(buffer)
         }
         None => None,
@@ -192,7 +203,7 @@ async fn main() -> Result<()> {
     tokio::spawn({
         let scrapers_buf = scrapers_buf.clone();
         let trackers_buf = trackers_buf.clone();
-        let whitelist = whitelist.clone();
+        let allowlist = allowlist.clone();
         async move {
             let listener = TcpListener::bind(config.webadmin_api).await.unwrap();
             info!(
@@ -203,12 +214,14 @@ async fn main() -> Result<()> {
                 listener,
                 Router::new()
                     .route("/", get(|| async { "Welcome to btracker-crawler API!" })) // @TODO
+                    .route("/api/allow", get(api_allow))
+                    .route("/api/disallow", get(api_disallow))
                     .route("/api/review", get(api_review))
                     .with_state(AppState {
+                        allowlist,
                         info_hash_capacity: config.info_hash_capacity,
                         scrapers: scrapers_buf,
                         trackers: trackers_buf,
-                        whitelist,
                     })
                     .into_make_service_with_connect_info::<SocketAddr>(),
             )
@@ -312,11 +325,11 @@ async fn main() -> Result<()> {
             // discover unique peers first
             let initial_peers = match trackers_buf.peers(i).await {
                 Ok(mut peers) => {
-                    if let Some(ref w) = *whitelist {
+                    if let Some(ref a) = *allowlist {
                         debug!("peers count on trackers: {}", peers.len());
-                        let data = w.data().await.unwrap();
-                        peers.retain(|peer| whitelist::matches(&data, peer));
-                        debug!("whitelisted peers count: {}", peers.len());
+                        let data = a.data().await.unwrap();
+                        peers.retain(|peer| allowlist::matches(&data, peer));
+                        debug!("Allowlist peers count: {}", peers.len());
                     }
                     if let Some(ref p) = config.initial_peers {
                         debug!("forcefully extend with {} peers ({p:?})", p.len());
@@ -468,12 +481,14 @@ async fn main() -> Result<()> {
     }
 }
 
+// API features
+
 async fn api_review(
     state: State<AppState>,
 ) -> Result<Json<HashMap<SocketAddr, HashSet<String>>>, (StatusCode, String)> {
-    let whitelist_data = match state.whitelist.as_ref() {
-        Some(w) => Some(
-            w.data()
+    let allowlist = match state.allowlist.as_ref() {
+        Some(a) => Some(
+            a.data()
                 .await
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?,
         ),
@@ -497,13 +512,48 @@ async fn api_review(
         }
         .into_iter()
         .filter(|p| {
-            whitelist_data
+            allowlist
                 .as_ref()
-                .is_none_or(|data| !whitelist::matches(data, p))
+                .is_none_or(|data| !allowlist::matches(data, p))
         }) {
             result.entry(peer).or_default().replace(id20.as_string());
         }
     }
 
     Ok(Json(result))
+}
+
+async fn api_allow(
+    State(state): State<AppState>,
+    Query(query): Query<HostQuery>,
+) -> Result<Json<bool>, (StatusCode, String)> {
+    let Some(a) = (*state.allowlist).as_ref() else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Allowlist is not configured".to_string(),
+        ));
+    };
+    Ok(Json(
+        a.allow(&query.host)
+            .await
+            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?,
+    ))
+}
+
+async fn api_disallow(
+    State(state): State<AppState>,
+    Query(query): Query<HostQuery>,
+) -> Result<Json<bool>, (StatusCode, String)> {
+    let Some(allowlist) = (*state.allowlist).as_ref() else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Allowlist is not configured".to_string(),
+        ));
+    };
+    Ok(Json(
+        allowlist
+            .disallow(&query.host)
+            .await
+            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?,
+    ))
 }
