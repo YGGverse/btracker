@@ -19,7 +19,8 @@ pub struct Config {
     /// Web API option is useful for the `allowlist` moderation
     /// * important: to bind on localhost only;
     ///   protect with firewall to bind on public address!
-    pub webadmin_api: Option<SocketAddr>,
+    #[cfg(feature = "webadmin")]
+    pub webadmin: Option<SocketAddr>,
 
     /// Estimated info-hash index capacity
     ///
@@ -55,6 +56,6 @@ pub struct Config {
     pub timeout: Timeout,
 
     /// One IP per line (non I2P)
-    /// * use Web API to edit this file (see `webadmin_api` config option)
+    /// * use Web API to edit this file (see `webadmin` config option)
     pub allowlist: Option<PathBuf>,
 }

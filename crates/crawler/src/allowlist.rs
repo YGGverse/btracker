@@ -1,14 +1,13 @@
-use anyhow::{Context, Result, bail};
-use std::{
-    io::SeekFrom,
-    net::{IpAddr, SocketAddr},
-    path::PathBuf,
-};
+use anyhow::{Context, Result};
+use std::{io::SeekFrom, net::SocketAddr, path::PathBuf};
 use tokio::{
     fs::{File, OpenOptions},
-    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncSeekExt},
     sync::Mutex,
 };
+
+#[cfg(feature = "webadmin")]
+use {anyhow::bail, std::net::IpAddr, tokio::io::AsyncWriteExt};
 
 pub struct Buffer(Mutex<File>);
 
@@ -42,6 +41,7 @@ impl Buffer {
 
     // setters
 
+    #[cfg(feature = "webadmin")]
     pub async fn allow(&self, host: &str) -> Result<bool> {
         let host = host.trim();
 
@@ -71,6 +71,7 @@ impl Buffer {
         Ok(true)
     }
 
+    #[cfg(feature = "webadmin")]
     pub async fn disallow(&self, host: &str) -> Result<bool> {
         let host = host.trim();
 
@@ -113,6 +114,7 @@ pub fn matches(data: &str, address: &SocketAddr) -> bool {
 
 // shared helpers
 
+#[cfg(feature = "webadmin")]
 fn is_host_or_wildcard(host: &str) -> bool {
     if let Some(suffix) = host.strip_prefix('*') {
         if suffix.contains(':') {
@@ -184,6 +186,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "webadmin")]
     fn test_valid_exact_ips() {
         // IPv4
         assert!(is_host_or_wildcard("127.0.0.1"));
@@ -199,6 +202,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "webadmin")]
     fn test_invalid_exact_ips() {
         assert!(!is_host_or_wildcard(""));
         assert!(!is_host_or_wildcard("localhost"));
@@ -209,6 +213,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "webadmin")]
     fn test_valid_wildcards() {
         // Global wildcard
         assert!(is_host_or_wildcard("*"));
@@ -226,6 +231,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "webadmin")]
     fn test_invalid_wildcards() {
         assert!(!is_host_or_wildcard("*localhost"));
         assert!(!is_host_or_wildcard("*192.168.1.10:6881"));

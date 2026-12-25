@@ -1,4 +1,3 @@
-use crate::{Allowlist, Scrapers, Trackers};
 use anyhow::Result;
 use axum::{
     Json, Router,
@@ -11,8 +10,13 @@ use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
+    sync::Arc,
 };
 use tokio::net::TcpListener;
+
+type Allowlist = Arc<Option<crate::allowlist::Buffer>>;
+type Trackers = Arc<crate::tracker::Buffer>;
+type Scrapers = Arc<crate::scraper::Buffer>;
 
 #[derive(Clone)]
 struct AppState {

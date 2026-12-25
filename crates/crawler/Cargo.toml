@@ -10,9 +10,13 @@ categories = ["network-programming"]
 repository = "https://github.com/YGGverse/btracker"
 # homepage = "https://yggverse.github.io"
 
+[features]
+default = []
+webadmin = ["dep:axum"]
+
 [dependencies]
 anyhow = "1.0.104"
-axum = "0.8.9"
+axum = { version = "0.8.9", optional = true }
 btpeer = "0.13.3"
 btracker-fs = { version = "0.5.2", features = ["crawler"] }
 chrono = "0.4.45"

@@ -4,6 +4,7 @@ mod opt;
 mod scraper;
 mod tracker;
 mod udp;
+#[cfg(feature = "webadmin")]
 mod webadmin;
 
 use anyhow::Result;
@@ -28,10 +29,6 @@ use std::{
 };
 use tokio::{sync::RwLock, time};
 use tracker::Tracker;
-
-type Allowlist = Arc<Option<allowlist::Buffer>>;
-type Trackers = Arc<tracker::Buffer>;
-type Scrapers = Arc<scraper::Buffer>;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -180,7 +177,8 @@ async fn main() -> Result<()> {
     let trackers_buf = Arc::new(tracker::Buffer(trackers));
 
     // init web-api
-    if let Some(socket) = config.webadmin_api {
+    #[cfg(feature = "webadmin")]
+    if let Some(socket) = config.webadmin {
         tokio::spawn({
             let scrapers_buf = scrapers_buf.clone();
             let trackers_buf = trackers_buf.clone();

@@ -10,7 +10,34 @@ SSD-friendly FS crawler of BEP 48 / Full Scrape, based on [librqbit](https://git
 > * By using OpenTracker as the index source, please make sure `FEATURES+=-DWANT_FULLSCRAPE` is enabled!
 > * I2P option in development, do not use it on production!
 
-## API
+## Build
+
+``` bash
+git clone https://github.com/YGGverse/btracker.git
+cd btracker
+cargo build -p btracker-crawler --release --features webadmin
+sudo install target/release/btracker-crawler /usr/local/bin
+```
+
+## Run
+
+``` bash
+btracker-crawler --help
+```
+
+To debug:
+
+``` bash
+RUST_LOG=debug btracker-crawler
+```
+
+### Webadmin
+
+> [!TIP]
+>
+> Requires `--features webadmin` and `config.webadmin` socket defined!
+
+### API
 
 * `/` - landing page
 * `/api/allow?rule={T}` - allow a specified IP host or `*wildcard` to be indexed
