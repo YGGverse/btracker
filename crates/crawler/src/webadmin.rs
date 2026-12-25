@@ -147,23 +147,14 @@ async fn rss_review(
         .into_iter()
         .map(|(peer, hashes)| {
             let ip = peer.ip().to_string();
-            let mut sorted_hashes: Vec<String> = hashes.into_iter().collect();
-            let sorted_hashes_len = sorted_hashes.len();
-
-            sorted_hashes.sort();
-
-            let description = format!(
-                "IP: {ip}<br/>Hashes ({sorted_hashes_len}):<br/>{}",
-                sorted_hashes.join("<br/>")
-            );
-
+            let ih: Vec<String> = hashes.into_iter().collect();
             ItemBuilder::default()
-                .title(Some(format!("{peer} ({sorted_hashes_len} hashes)")))
+                .title(Some(format!("{peer} ({} hashes)", ih.len())))
                 .link(Some(format!("{base}/api/allow?rule={ip}")))
                 .guid(Some(
                     GuidBuilder::default().value(ip).permalink(false).build(),
                 ))
-                .description(Some(description))
+                .description(Some(ih.join("<br/>")))
                 .build()
         })
         .collect();
@@ -171,7 +162,7 @@ async fn rss_review(
     Ok((
         [(header::CONTENT_TYPE, "application/rss+xml; charset=utf-8")],
         ChannelBuilder::default()
-            .title("btracker-crawler - Pending Seeders")
+            .title("btracker-crawler: pending approval")
             .link(format!("{base}/rss/review"))
             .description("Non-allowlisted seeders awaiting moderation")
             .items(items)
