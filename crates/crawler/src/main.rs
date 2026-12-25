@@ -443,6 +443,6 @@ async fn main() -> Result<()> {
             ban.len(),
             config.sleep_seconds
         );
-        std::thread::sleep(Duration::from_secs(config.sleep_seconds))
+        time::sleep(Duration::from_secs(config.sleep_seconds)).await
     }
 }
