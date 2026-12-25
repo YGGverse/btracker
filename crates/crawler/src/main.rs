@@ -50,7 +50,7 @@ struct AppState {
 
 #[derive(Deserialize)]
 struct HostQuery {
-    host: String,
+    rule: String,
 }
 
 #[tokio::main]
@@ -555,7 +555,7 @@ async fn api_allow(
         ));
     };
     Ok(Json(
-        a.allow(&query.host)
+        a.allow(&query.rule)
             .await
             .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?,
     ))
@@ -573,7 +573,7 @@ async fn api_disallow(
     };
     Ok(Json(
         allowlist
-            .disallow(&query.host)
+            .disallow(&query.rule)
             .await
             .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?,
     ))
