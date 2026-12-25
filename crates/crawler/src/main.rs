@@ -184,14 +184,18 @@ async fn main() -> Result<()> {
             let trackers_buf = trackers_buf.clone();
             let allowlist = allowlist.clone();
             async move {
-                webadmin::serve(
-                    socket,
+                match webadmin::serve(
+                    &socket,
                     allowlist,
                     scrapers_buf,
                     trackers_buf,
                     config.info_hash_capacity,
                 )
                 .await
+                {
+                    Ok(()) => info!("listen web-api on http://{socket}"),
+                    Err(e) => error!("can't start webadmin server: {e}"),
+                }
             }
         });
     }

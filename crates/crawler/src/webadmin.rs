@@ -32,19 +32,14 @@ struct HostQuery {
 }
 
 pub async fn serve(
-    socket: SocketAddr,
+    socket: &SocketAddr,
     allowlist: Allowlist,
     scrapers: Scrapers,
     trackers: Trackers,
     info_hash_capacity: usize,
-) {
-    let listener = TcpListener::bind(socket).await.unwrap();
-    info!(
-        "listen web-api on http://{}",
-        listener.local_addr().unwrap()
-    );
+) -> Result<()> {
     axum::serve(
-        listener,
+        TcpListener::bind(socket).await?,
         Router::new()
             .route("/", get(|| async { "Welcome to btracker-crawler API!" })) // @TODO
             .route("/api/allow", get(api_allow))
@@ -59,8 +54,8 @@ pub async fn serve(
             })
             .into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .await
-    .unwrap();
+    .await?;
+    Ok(())
 }
 
 async fn api_review(
