@@ -15,8 +15,17 @@ SSD-friendly FS crawler of BEP 48 / Full Scrape, based on [librqbit](https://git
 ``` bash
 git clone https://github.com/YGGverse/btracker.git
 cd btracker
-cargo build -p btracker-crawler --release --features webadmin
+cargo build -package btracker-crawler --features webadmin --release
 sudo install target/release/btracker-crawler /usr/local/bin
+```
+
+MUSL / 64-bit with `webadmin` features:
+
+``` bash
+cargo build --package btracker-crawler \
+            --features webadmin \
+            --target x86_64-unknown-linux-musl \
+            --release
 ```
 
 ## Run
