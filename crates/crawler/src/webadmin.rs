@@ -6,20 +6,26 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
+use librqbit::{
+    AddTorrent, Session, {AddTorrentOptions, AddTorrentResponse, SessionOptions},
+};
 use log::*;
 use rss::{ChannelBuilder, GuidBuilder, ItemBuilder};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
+    path::PathBuf,
     sync::Arc,
+    time::Duration,
 };
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, time};
 
 type Allowlist = Arc<Option<crate::allowlist::Buffer>>;
 type Trackers = Arc<crate::tracker::Buffer>;
 type Scrapers = Arc<crate::scraper::Buffer>;
 
+/// Global config container
 #[derive(Clone)]
 struct AppState {
     allowlist: Allowlist,
@@ -28,9 +34,32 @@ struct AppState {
     info_hash_capacity: usize,
 }
 
+// GET params
+
 #[derive(Deserialize)]
 struct HostQuery {
     rule: String,
+}
+
+#[derive(Deserialize)]
+struct ResolveQuery {
+    hash: String,
+    peer: SocketAddr,
+}
+
+// responses
+
+#[derive(Serialize)]
+struct Torrent {
+    name: Option<String>,
+    // @TODO other fields
+}
+
+#[derive(Serialize)]
+struct ResolveResponse {
+    message: String,
+    torrent: Option<Torrent>,
+    actions: Vec<String>,
 }
 
 pub async fn serve(
@@ -47,6 +76,7 @@ pub async fn serve(
             .route("/api/allow", get(api_allow))
             .route("/api/allowlist", get(api_allowlist))
             .route("/api/disallow", get(api_disallow))
+            .route("/api/resolve", get(api_resolve))
             .route("/api/review", get(api_review))
             .route("/rss/review", get(rss_review))
             .with_state(AppState {
@@ -124,6 +154,80 @@ async fn api_disallow(
     ))
 }
 
+async fn api_resolve(
+    Query(query): Query<ResolveQuery>,
+) -> Result<Json<ResolveResponse>, (StatusCode, String)> {
+    let actions = vec![
+        // read
+        "/api/allowlist".into(),
+        "/api/review".into(),
+        // edit
+        format!("/api/allow?rule={}", query.peer.ip()),
+        format!("/api/disallow?rule={}", query.peer.ip()),
+    ];
+
+    let session = Session::new_with_opts(
+        PathBuf::from("/tmp"), // @TODO make it configurable or drop this option on future librqbit release
+        SessionOptions {
+            dht: None,
+            disable_local_service_discovery: true,
+            disable_trackers: true,
+            disable_upload: true,
+            fastresume: false,
+            listen: None,
+            persistence: None,
+            ..SessionOptions::default()
+        },
+    )
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+    let torrent = match time::timeout(
+        Duration::from_secs(30), // @TODO make it configurable
+        session.add_torrent(
+            AddTorrent::from_url(format!("magnet:?xt=urn:btih:{}", query.hash)), // @TODO make it V1/V2 compatible on future librqbit release
+            Some(AddTorrentOptions {
+                disable_trackers: true,
+                initial_peers: Some(vec![query.peer]),
+                list_only: true,
+                overwrite: true,
+                ..Default::default()
+            }),
+        ),
+    )
+    .await
+    {
+        Ok(response) => match response {
+            Ok(AddTorrentResponse::ListOnly(list)) => Ok(list),
+            Ok(_) => unreachable!(),
+            Err(e) => {
+                return Ok(Json(ResolveResponse {
+                    message: format!("failure: {e}"),
+                    torrent: None,
+                    actions,
+                }));
+            }
+        },
+        Err(e) => {
+            return Ok(Json(ResolveResponse {
+                message: format!("failure: {e}"),
+                torrent: None,
+                actions,
+            }));
+        }
+    }?;
+
+    session.stop().await;
+
+    Ok(Json(ResolveResponse {
+        message: "success".into(),
+        torrent: Some(Torrent {
+            name: torrent.info.name().map(|i| i.to_string()),
+        }),
+        actions,
+    }))
+}
+
 // Feed
 
 async fn rss_review(
@@ -147,7 +251,12 @@ async fn rss_review(
         .into_iter()
         .map(|(peer, hashes)| {
             let ip = peer.ip().to_string();
-            let ih: Vec<String> = hashes.into_iter().collect();
+            let ih: Vec<String> = hashes
+                .into_iter()
+                .map(|hash| {
+                    format!(r#"<a href="{base}/api/resolve?hash={hash}&peer={peer}">{hash}</a>"#)
+                })
+                .collect();
             ItemBuilder::default()
                 .title(Some(format!("{peer} ({} hashes)", ih.len())))
                 .link(Some(format!("{base}/api/allow?rule={ip}")))

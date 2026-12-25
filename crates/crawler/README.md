@@ -48,11 +48,14 @@ RUST_LOG=debug btracker-crawler
 
 ### API
 
-* `/` - landing page or Web-UI (in future)
-* `/api/allow?rule={T}` - allow a specified IP host or `*wildcard` to be indexed
-* `/api/disallow?rule={T}` - disallow a specified IP host or `*wildcard` from being indexed
-* `/api/allowlist` - list all allowed IP hosts and `*wildcards`
-* `/api/review` - review pending (non-allowlisted) seeders
+* read
+    * `/` - landing page or Web-UI (in future)
+    * `/api/allowlist` - list all allowed IP hosts and `*wildcards`
+    * `/api/review` - review pending (non-allowlisted) seeders
+* edit
+    * `/api/allow?rule={RULE}` - allow a specified IP host or `*wildcard` to be indexed
+    * `/api/disallow?rule={RULE}` - disallow a specified IP host or `*wildcard` from being indexed
+    * `/api/resolve?peer={IP:PORT}&hash={HASH}` - get torrent details for `hash` from the given `peer`
 
 ### Feeds
 
