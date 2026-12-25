@@ -28,11 +28,11 @@ struct HostQuery {
 }
 
 pub async fn serve(
+    socket: SocketAddr,
     allowlist: Allowlist,
     scrapers: Scrapers,
     trackers: Trackers,
     info_hash_capacity: usize,
-    socket: SocketAddr,
 ) {
     let listener = TcpListener::bind(socket).await.unwrap();
     info!(

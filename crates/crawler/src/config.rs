@@ -16,10 +16,10 @@ pub struct Config {
     /// Preload data config
     pub preload: Preload,
 
-    /// Web API
-    /// * important: protecto with firewall on bind to public address!
-    #[serde_inline_default("127.0.0.1:6960".parse().unwrap())]
-    pub webadmin_api: SocketAddr,
+    /// Web API option is useful for the `allowlist` moderation
+    /// * important: to bind on localhost only;
+    ///   protect with firewall to bind on public address!
+    pub webadmin_api: Option<SocketAddr>,
 
     /// Estimated info-hash index capacity
     ///

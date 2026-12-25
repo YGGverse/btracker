@@ -180,21 +180,23 @@ async fn main() -> Result<()> {
     let trackers_buf = Arc::new(tracker::Buffer(trackers));
 
     // init web-api
-    tokio::spawn({
-        let scrapers_buf = scrapers_buf.clone();
-        let trackers_buf = trackers_buf.clone();
-        let allowlist = allowlist.clone();
-        async move {
-            webadmin::serve(
-                allowlist,
-                scrapers_buf,
-                trackers_buf,
-                config.info_hash_capacity,
-                config.webadmin_api,
-            )
-            .await
-        }
-    });
+    if let Some(socket) = config.webadmin_api {
+        tokio::spawn({
+            let scrapers_buf = scrapers_buf.clone();
+            let trackers_buf = trackers_buf.clone();
+            let allowlist = allowlist.clone();
+            async move {
+                webadmin::serve(
+                    socket,
+                    allowlist,
+                    scrapers_buf,
+                    trackers_buf,
+                    config.info_hash_capacity,
+                )
+                .await
+            }
+        });
+    }
 
     // init ban list to skip unresolvable info-hashes between the queue iterations
     let mut ban = HashSet::with_capacity(config.info_hash_capacity);
