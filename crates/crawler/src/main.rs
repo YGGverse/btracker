@@ -4,14 +4,9 @@ mod opt;
 mod scraper;
 mod tracker;
 mod udp;
+mod webadmin;
 
 use anyhow::Result;
-use axum::{
-    Json, Router,
-    extract::{Query, State},
-    http::StatusCode,
-    routing::get,
-};
 use btpeer::http::query::Scrape;
 use btracker_fs::crawler::Storage;
 use chrono::{Local, Utc};
@@ -25,33 +20,18 @@ use log::*;
 use opt::Opt;
 use regex::Regex;
 use scraper::Scraper;
-use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
-    net::SocketAddr,
     num::NonZero,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
-use tokio::{net::TcpListener, sync::RwLock, time};
+use tokio::{sync::RwLock, time};
 use tracker::Tracker;
 
 type Allowlist = Arc<Option<allowlist::Buffer>>;
 type Trackers = Arc<tracker::Buffer>;
 type Scrapers = Arc<scraper::Buffer>;
-
-#[derive(Clone)]
-struct AppState {
-    allowlist: Allowlist,
-    scrapers: Scrapers,
-    trackers: Trackers,
-    info_hash_capacity: usize,
-}
-
-#[derive(Deserialize)]
-struct HostQuery {
-    rule: String,
-}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -205,29 +185,14 @@ async fn main() -> Result<()> {
         let trackers_buf = trackers_buf.clone();
         let allowlist = allowlist.clone();
         async move {
-            let listener = TcpListener::bind(config.webadmin_api).await.unwrap();
-            info!(
-                "listen web-api on http://{}",
-                listener.local_addr().unwrap()
-            );
-            axum::serve(
-                listener,
-                Router::new()
-                    .route("/", get(|| async { "Welcome to btracker-crawler API!" })) // @TODO
-                    .route("/api/allow", get(api_allow))
-                    .route("/api/allowlist", get(api_allowlist))
-                    .route("/api/disallow", get(api_disallow))
-                    .route("/api/review", get(api_review))
-                    .with_state(AppState {
-                        allowlist,
-                        info_hash_capacity: config.info_hash_capacity,
-                        scrapers: scrapers_buf,
-                        trackers: trackers_buf,
-                    })
-                    .into_make_service_with_connect_info::<SocketAddr>(),
+            webadmin::serve(
+                allowlist,
+                scrapers_buf,
+                trackers_buf,
+                config.info_hash_capacity,
+                config.webadmin_api,
             )
             .await
-            .unwrap();
         }
     });
 
@@ -480,101 +445,4 @@ async fn main() -> Result<()> {
         );
         std::thread::sleep(Duration::from_secs(config.sleep_seconds))
     }
-}
-
-// API features
-
-async fn api_review(
-    state: State<AppState>,
-) -> Result<Json<HashMap<SocketAddr, HashSet<String>>>, (StatusCode, String)> {
-    let allowlist = match state.allowlist.as_ref() {
-        Some(a) => Some(
-            a.data()
-                .await
-                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?,
-        ),
-        None => None,
-    };
-
-    let mut result: HashMap<SocketAddr, HashSet<String>> = HashMap::new();
-
-    for id20 in state
-        .scrapers
-        .get(state.info_hash_capacity)
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    {
-        for peer in match state.trackers.peers(id20).await {
-            Ok(peers) => peers,
-            Err(e) => {
-                debug!("Failed to get peers for `{}`: {e}", id20.as_string());
-                continue;
-            }
-        }
-        .into_iter()
-        .filter(|p| {
-            allowlist
-                .as_ref()
-                .is_none_or(|data| !allowlist::matches(data, p))
-        }) {
-            result.entry(peer).or_default().replace(id20.as_string());
-        }
-    }
-
-    Ok(Json(result))
-}
-
-async fn api_allowlist(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<String>>, (StatusCode, String)> {
-    let Some(allowlist) = (*state.allowlist).as_ref() else {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Allowlist is not configured".to_string(),
-        ));
-    };
-    Ok(Json(
-        allowlist
-            .data()
-            .await
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-            .lines()
-            .map(ToOwned::to_owned)
-            .collect(),
-    ))
-}
-
-async fn api_allow(
-    State(state): State<AppState>,
-    Query(query): Query<HostQuery>,
-) -> Result<Json<bool>, (StatusCode, String)> {
-    let Some(a) = (*state.allowlist).as_ref() else {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Allowlist is not configured".to_string(),
-        ));
-    };
-    Ok(Json(
-        a.allow(&query.rule)
-            .await
-            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?,
-    ))
-}
-
-async fn api_disallow(
-    State(state): State<AppState>,
-    Query(query): Query<HostQuery>,
-) -> Result<Json<bool>, (StatusCode, String)> {
-    let Some(allowlist) = (*state.allowlist).as_ref() else {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Allowlist is not configured".to_string(),
-        ));
-    };
-    Ok(Json(
-        allowlist
-            .disallow(&query.rule)
-            .await
-            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?,
-    ))
 }
