@@ -12,7 +12,7 @@ repository = "https://github.com/YGGverse/btracker"
 
 [features]
 default = []
-webadmin = ["dep:axum"]
+webadmin = ["dep:axum", "dep:rss"]
 
 [dependencies]
 anyhow = "1.0.104"
@@ -27,6 +27,7 @@ librqbit = { version = "9.1.0", default-features = false, features = ["disable-u
 log = "0.4.35"
 rand = "0.10.3"
 regex = "1.13.1"
+rss = { version = "2.1.2", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde-inline-default = "1.0.3"
 sha2 = "0.11.1"

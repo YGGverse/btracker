@@ -48,8 +48,12 @@ RUST_LOG=debug btracker-crawler
 
 ### API
 
-* `/` - landing page
+* `/` - landing page or Web-UI (in future)
 * `/api/allow?rule={T}` - allow a specified IP host or `*wildcard` to be indexed
 * `/api/disallow?rule={T}` - disallow a specified IP host or `*wildcard` from being indexed
 * `/api/allowlist` - list all allowed IP hosts and `*wildcards`
-* `/api/review` - review pending (non-allowlisted) seeders when the `allowlist` config option is enabled
+* `/api/review` - review pending (non-allowlisted) seeders
+
+### Feeds
+
+* `/rss/review` - subscribe to pending (non-allowlisted) seeders
