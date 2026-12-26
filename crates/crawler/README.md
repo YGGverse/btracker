@@ -44,7 +44,7 @@ RUST_LOG=debug btracker-crawler
 
 > [!TIP]
 >
-> Requires `--features webadmin` and `config.webadmin` socket defined!
+> Requires `--features webadmin` and `config.webadmin` socket defined
 
 ### API
 
@@ -55,7 +55,7 @@ RUST_LOG=debug btracker-crawler
 * edit
     * `/api/allow?rule={RULE}` - allow a specified IP host or `*wildcard` to be indexed
     * `/api/disallow?rule={RULE}` - disallow a specified IP host or `*wildcard` from being indexed
-    * `/api/resolve?peer={IP:PORT}&hash={HASH}` - get torrent details for `hash` from the given `peer`
+    * `/api/resolve?hash={HASH}&peer={IP:PORT}` - get torrent details for `hash` from the given `peer`
 
 ### Feeds
 
