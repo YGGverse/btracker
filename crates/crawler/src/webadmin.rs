@@ -1,8 +1,11 @@
+mod request;
+mod response;
+
 use anyhow::Result;
 use axum::{
     Json, Router,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{StatusCode, header},
     response::IntoResponse,
     routing::get,
 };
@@ -10,8 +13,9 @@ use librqbit::{
     AddTorrent, Session, {AddTorrentOptions, AddTorrentResponse, SessionOptions},
 };
 use log::*;
+use request::{Base, HostQuery, ResolveQuery};
+use response::{ResolveResponse, Torrent};
 use rss::{ChannelBuilder, GuidBuilder, ItemBuilder};
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     net::SocketAddr,
@@ -32,34 +36,6 @@ struct AppState {
     scrapers: Scrapers,
     trackers: Trackers,
     info_hash_capacity: usize,
-}
-
-// GET params
-
-#[derive(Deserialize)]
-struct HostQuery {
-    rule: String,
-}
-
-#[derive(Deserialize)]
-struct ResolveQuery {
-    hash: String,
-    peer: SocketAddr,
-}
-
-// responses
-
-#[derive(Serialize)]
-struct Torrent {
-    name: Option<String>,
-    // @TODO other fields
-}
-
-#[derive(Serialize)]
-struct ResolveResponse {
-    message: String,
-    torrent: Option<Torrent>,
-    actions: Vec<String>,
 }
 
 pub async fn serve(
@@ -156,10 +132,8 @@ async fn api_disallow(
 
 async fn api_resolve(
     Query(query): Query<ResolveQuery>,
-    headers: HeaderMap,
+    Base(base): Base,
 ) -> Result<Json<ResolveResponse>, (StatusCode, String)> {
-    let base = base(headers);
-
     let actions = vec![
         // read
         format!("{base}/api/allowlist"),
@@ -235,10 +209,8 @@ async fn api_resolve(
 
 async fn rss_review(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    Base(base): Base,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let base = base(headers);
-
     let items: Vec<rss::Item> = pending(&state)
         .await?
         .into_iter()
@@ -313,18 +285,4 @@ async fn pending(
     }
 
     Ok(result)
-}
-
-fn base(headers: HeaderMap) -> String {
-    format!(
-        "{}://{}",
-        headers
-            .get("x-forwarded-proto")
-            .and_then(|p| p.to_str().ok())
-            .unwrap_or("http"),
-        headers
-            .get(header::HOST)
-            .and_then(|h| h.to_str().ok())
-            .unwrap_or("localhost")
-    )
 }
