@@ -216,10 +216,11 @@ async fn rss_review(
         .into_iter()
         .map(|(peer, hashes)| {
             let ip = peer.ip().to_string();
+            let pp = peer.to_string().replace('[', "%5B").replace(']', "%5D"); // IPv6, alocate once
             let ih: Vec<String> = hashes
                 .into_iter()
                 .map(|hash| {
-                    format!(r#"<a href="{base}/api/resolve?hash={hash}&peer={peer}">{hash}</a>"#)
+                    format!(r#"<a href="{base}/api/resolve?hash={hash}&peer={pp}">{hash}</a>"#,)
                 })
                 .collect();
             ItemBuilder::default()
