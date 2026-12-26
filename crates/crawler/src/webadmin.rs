@@ -156,14 +156,17 @@ async fn api_disallow(
 
 async fn api_resolve(
     Query(query): Query<ResolveQuery>,
+    headers: HeaderMap,
 ) -> Result<Json<ResolveResponse>, (StatusCode, String)> {
+    let base = base(headers);
+
     let actions = vec![
         // read
-        "/api/allowlist".into(),
-        "/api/review".into(),
+        format!("{base}/api/allowlist"),
+        format!("{base}/api/review"),
         // edit
-        format!("/api/allow?rule={}", query.peer.ip()),
-        format!("/api/disallow?rule={}", query.peer.ip()),
+        format!("{base}/api/allow?rule={}", query.peer.ip()),
+        format!("{base}/api/disallow?rule={}", query.peer.ip()),
     ];
 
     let session = Session::new_with_opts(
@@ -234,17 +237,7 @@ async fn rss_review(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let base = format!(
-        "{}://{}",
-        headers
-            .get("x-forwarded-proto")
-            .and_then(|p| p.to_str().ok())
-            .unwrap_or("http"),
-        headers
-            .get(header::HOST)
-            .and_then(|h| h.to_str().ok())
-            .unwrap_or("localhost")
-    );
+    let base = base(headers);
 
     let items: Vec<rss::Item> = pending(&state)
         .await?
@@ -320,4 +313,18 @@ async fn pending(
     }
 
     Ok(result)
+}
+
+fn base(headers: HeaderMap) -> String {
+    format!(
+        "{}://{}",
+        headers
+            .get("x-forwarded-proto")
+            .and_then(|p| p.to_str().ok())
+            .unwrap_or("http"),
+        headers
+            .get(header::HOST)
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or("localhost")
+    )
 }
